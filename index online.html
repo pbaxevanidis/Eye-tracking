@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <title>Έρευνα Eye Tracking</title>
+  <link id="jspsych-css" rel="stylesheet" type="text/css" />
+</head>
+<body>
+  <div id="loading-msg" style="text-align:center; margin-top:50px; font-family:sans-serif;">
+    Φόρτωση εφαρμογής... Παρακαλώ περιμένετε.
+  </div>
+</body>
+
+<script>
+  // Ασφαλής φόρτωση όλων των βιβλιοθηκών
+  const u = "https://unpkg" + ".com/";
+  const w = ["https:/", "cdn.jsdelivr.net", "gh", "jspsych", "jspsych@jspsych@7.0.0", "examples", "js", "webgazer", "webgazer.js"].join("/");
+
+  document.getElementById("jspsych-css").href = u + "jspsych@7.3.4/css/jspsych.css";
+
+  const pkgs = [
+    "jspsych@7.3.4",
+    "@jspsych/plugin-preload@1.1.3",
+    "@jspsych/plugin-html-button-response@1.1.3",
+    "@jspsych/plugin-image-keyboard-response@1.1.3",
+    "@jspsych/plugin-survey-likert@1.1.3",
+    "@jspsych/plugin-webgazer-init-camera@1.0.3",
+    "@jspsych/plugin-webgazer-calibrate@1.0.3",
+    "@jspsych/extension-webgazer@1.0.3"
+  ];
+
+  const allUrls = [...pkgs.map(p => u + p), w];
+
+  function loadScripts(urls, callback) {
+    let i = 0;
+    function next() {
+      if (i >= urls.length) {
+        document.getElementById("loading-msg").remove();
+        return callback();
+      }
+      const s = document.createElement("script");
+      s.src = urls[i++];
+      s.onload = next;
+      s.onerror = () => {
+        document.getElementById("loading-msg").innerText = "Σφάλμα φόρτωσης: " + s.src;
+      };
+      document.head.appendChild(s);
+    }
+    next();
+  }
+
+  loadScripts(allUrls, startExperiment);
+
+  function startExperiment() {
+    // =========================================================================
+    // 1. ΒΑΛΕ ΕΔΩ ΤΟ WEB APP URL ΑΠΟ ΤΟ GOOGLE APPS SCRIPT
+    // =========================================================================
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyLV46M2YrOXPrVRmVzSd37OOrI2ZDG8UG2AXLGGpKG6ihePXHVivGysOAnjBOZnYB6/exec";
+
+    // =========================================================================
+    // 2. ΠΡΟΣΘΕΣΕ ΕΔΩ ΟΣΕΣ ΦΩΤΟΓΡΑΦΙΕΣ & ΕΡΩΤΗΣΕΙΣ ΘΕΛΕΙΣ
+    // =========================================================================
+    const trials_data = [
+      { 
+        photo: 'photo1.jpg', 
+        questions: [
+          {
+            prompt: 'Πόσο ελκυστική βρίσκετε την πρώτη εικόνα;',
+            labels: ["1 - Καθόλου", "2", "3 - Μέτρια", "4", "5 - Πάρα πολύ"]
+          },
+          {
+            prompt: 'Πόσο ξεκάθαρο είναι το μήνυμά της;',
+            labels: ["0-2", "2-4", "4+"]
+          }
+        ]
+      },
+      { 
+        photo: 'photo2.jpg', 
+        questions: [
+          {
+            prompt: 'Πόσο ελκυστική βρίσκετε τη δεύτερη εικόνα;',
+            labels: ["1 - Καθόλου", "2", "3 - Μέτρια", "4", "5 - Πάρα πολύ"]
+          },
+          {
+            prompt: 'Πόσο ξεκάθαρο είναι το μήνυμά της;',
+            labels: ["0-2", "2-4", "4+"]
+          }
+        ]
+      },
+      { 
+        photo: 'photo3.jpg', 
+        questions: [
+          {
+            prompt: 'Πόσο ελκυστική βρίσκετε την τρίτη εικόνα;',
+            labels: ["1 - Καθόλου", "2", "3 - Μέτρια", "4", "5 - Πάρα πολύ"]
+          },
+          {
+            prompt: 'Πόσο πιθανό είναι να επιλέγατε αυτό το προϊόν;',
+            labels: ["0-2", "2-4", "4+"]
+          }
+        ]
+      }
+    ];
+    // =========================================================================
+
+    let subject_id = "";
+
+    const jsPsych = initJsPsych({
+      extensions: [{ type: jsPsychExtensionWebgazer }],
+      on_finish: function() {
+        // Αποστολή δεδομένων στο Google Sheet
+        fetch(GOOGLE_SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subject_id: subject_id,
+            csv: jsPsych.data.get().csv()
+          })
+        });
+      }
+    });
+
+    subject_id = jsPsych.randomization.randomID(10);
+
+    const timeline = [];
+
+    // Προφόρτωση φωτογραφιών
+    timeline.push({
+      type: jsPsychPreload,
+      images: trials_data.map(item => item.photo)
+    });
+
+    // Καλωσόρισμα & Οδηγίες
+    timeline.push({
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `
+        <h2>Καλώς ήρθατε στη μελέτη</h2>
+        <p>Θα χρειαστεί να ενεργοποιήσετε την κάμερά σας.</p>
+        <p>Βεβαιωθείτε ότι το πρόσωπό σας φωτίζεται καλά από μπροστά και κρατήστε το κεφάλι σας σταθερό.</p>
+      `,
+      choices: ['Συνέχεια']
+    });
+
+    // Αρχικοποίηση Κάμερας
+    timeline.push({
+      type: jsPsychWebgazerInitCamera,
+      instructions: '<p>Τοποθετήστε το πρόσωπό σας μέσα στο πλαίσιο ώστε να γίνει πράσινο και πατήστε Συνέχεια.</p>',
+      button_text: 'Συνέχεια'
+    });
+
+    // Βαθμονόμηση (Calibration - 9 σημεία)
+    const pts = [];
+    [20, 50, 80].forEach(y => [20, 50, 80].forEach(x => pts.push([x, y])));
+
+    timeline.push({
+      type: jsPsychWebgazerCalibrate,
+      calibration_points: pts,
+      repetitions_per_point: 1,
+      randomize_calibration_order: true
+    });
+
+    // Βρόχος Φωτογραφιών & Ερωτηματολογίων
+    trials_data.forEach((item) => {
+      // Προβολή φωτογραφίας για 5 δευτερόλεπτα με καταγραφή βλέμματος
+      timeline.push({
+        type: jsPsychImageKeyboardResponse,
+        stimulus: item.photo,
+        choices: "NO_KEYS",
+        trial_duration: 5000,
+        data: { task: 'eye_tracking_photo', photo_name: item.photo },
+        extensions: [
+          {
+            type: jsPsychExtensionWebgazer,
+            params: { targets: ['#jspsych-image-keyboard-response-stimulus'] }
+          }
+        ]
+      });
+
+      // Ερωτηματολόγιο με τις ξεχωριστές επιλογές (labels) της κάθε ερώτησης
+      timeline.push({
+        type: jsPsychSurveyLikert,
+        questions: item.questions.map(q => ({
+          prompt: q.prompt,
+          labels: q.labels,
+          required: true
+        })),
+        button_label: 'Επόμενο',
+        data: { task: 'questionnaire', photo_name: item.photo }
+      });
+    });
+
+    // Ευχαριστήριο μήνυμα (το on_finish τρέχει μόλις πατηθεί το "Τέλος")
+    timeline.push({
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `
+        <h2>Ευχαριστούμε για τη συμμετοχή σας!</h2>
+        <p>Πατήστε «Τέλος» για να αποσταλούν οι απαντήσεις σας.</p>
+      `,
+      choices: ['Τέλος']
+    });
+
+    jsPsych.run(timeline);
+  }
+</script>
+</html>
